@@ -36,3 +36,19 @@ Greenhouse-Inventory-Dashboard/
 ├── inventory_index.html # Single-page read-only frontend UI, sticky table, passport modal & lightbox
 ├── CHANGELOG.md         # Release notes and version history
 └── README.md            # Project overview and usage terms
+```
+
+### ⚙️ Configuration & Deployment
+
+1. **Configure Script Properties:** In the Google Apps Script editor, open **Project Settings > Script Properties** and set:
+   - `SPREADSHEET_ID` — Target Google Sheets collection ID.
+   - `PHOTOS_FOLDER_NAME` — Parent Google Drive folder name containing `[ID] - [Orchid Name]` specimen folders.
+2. **Deploy as Web App:** Click **Deploy > New deployment** (or **Manage deployments > Edit > New version**), select **Web app**, and set access according to your exhibition/embed requirements.
+3. **Embed on Website:** Embed the published Google Apps Script web app URL on **The Potted Historian** site (`thepottedhistorian.com`).
+
+---
+
+### 📜 Rights & Attribution
+
+- **All Rights Reserved:** © 2026 **Rebecca Short / The Potted Historian** (`thepottedhistorian.com`).
+- **Strict Non-Adaptation Policy:** All code, scripts, styles, text, research, and imagery in this repository are protected. Nothing in this repository may be copied, altered, remixed, adapted, or redistributed for third-party distribution without prior written permission from **Rebecca Short / The Potted Historian**.
