@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <!--
+    ===========================================================================
+    PROGRAM NAME : The Potted Historian | Greenhouse Inventory (Public Web App)
+    FILE NAME    : inventory_index.html
+    AUTHOR       : Rebecca Short (The Potted Historian)
+    DESCRIPTION  : Read-only conservatory frontend featuring mission header,
+                   climate/research KPI cards, repot stoplights, frozen table
+                   headers, filter pills, and a read-only Specimen Passport modal.
+
+    STYLESHEET & TEMPLATE SECTIONS:
+      1.0 Global Theme & Base Styles
+      2.0 Loading Overlay & Spinner
+      3.0 Top Mission Box & Navigation Buttons
+      4.0 Split KPI Cards (Collection, Climate, Research)
+      5.0 Repot Stoplight Legend & Search / Filter Controls
+      6.0 Inventory Table (Frozen Sticky Headers)
+      7.0 Read-Only Specimen Passport Modal, Photo Lightbox & Changelog Modal
+      8.0 Client-Side Render, Filter, Sort & Passport Logic
+    ===========================================================================
+  -->
+  <style>
+    /* -------------------------------------------------------------------------
+       1.0 GLOBAL THEME & BASE STYLES
+       ------------------------------------------------------------------------- */
+    :root {
+      --bg: #0b1118;
+      --card: #111a24;
+      --card-inner: #162231;
+      --input-bg: #0e1722;
+      --border: #213247;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --bloom-text: #fbcfe8;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text-main);
+      padding: 20px;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* -------------------------------------------------------------------------
+       2.0 LOADING OVERLAY & SPINNER
+       ------------------------------------------------------------------------- */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding-top: 100px;
+      z-index: 9999;
+    }
+
+    #loading-header {
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 40px;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid #1e293b;
+      border-top: 4px solid var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    /* -------------------------------------------------------------------------
+       3.0 TOP MISSION BOX & NAVIGATION BUTTONS
+       ------------------------------------------------------------------------- */
+    .mission-box {
+      background: linear-gradient(90deg, #162231 0%, #0b1118 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      border-left: 4px solid var(--accent);
+      margin-bottom: 20px;
+      padding: 26px 30px;
+    }
+
+    .mission-box h1 {
+      margin: 0 0 12px 0;
+      font-size: 20px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .mission-box p {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.75;
+      color: #cbd5e1;
+    }
+
+    .button-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .nav-btn {
+      background: var(--card);
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: 0.15s ease;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* -------------------------------------------------------------------------
+       4.0 SPLIT KPI CARDS (COLLECTION, CLIMATE, RESEARCH)
+       ------------------------------------------------------------------------- */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .split-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 185px;
+    }
+
+    .left-side, .right-side { padding: 20px; }
+    .left-side { border-right: 1px solid var(--border); }
+
+    .label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      margin-bottom: 14px;
+      font-weight: 700;
+    }
+
+    .val-large { font-size: 24px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
+    .val-med { font-size: 17px; font-weight: 700; color: #cbd5e1; }
+    .vpd-readout { font-size: 13px; font-weight: 600; color: #e2e8f0; margin-top: 6px; }
+
+    .analytical-divider {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      font-weight: 500;
+    }
+
+    .avg-notation {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    #task-display {
+      font-size: 13.5px;
+      font-style: italic;
+      color: var(--accent);
+      transition: opacity 1.2s ease-in-out;
+      opacity: 0;
+      line-height: 1.5;
+    }
+
+    /* -------------------------------------------------------------------------
+       5.0 REPOT STOPLIGHT LEGEND & SEARCH / FILTER CONTROLS
+       ------------------------------------------------------------------------- */
+    .legend-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    .search-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    #search-bar {
+      flex-grow: 1;
+      min-width: 260px;
+      padding: 13px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: #ffffff;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    #search-bar:focus { outline: none; border-color: var(--accent); }
+
+    .filter-pills { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .pill-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .pill-btn.active, .pill-btn:hover {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .insight-tip {
+      font-size: 13.5px;
+      color: var(--accent);
+      margin: 16px 0;
+      font-weight: 500;
+      font-style: italic;
+    }
+
+    /* -------------------------------------------------------------------------
+       6.0 INVENTORY TABLE (FROZEN STICKY HEADERS)
+       ------------------------------------------------------------------------- */
+    .keiki-badge {
+      font-size: 9px;
+      background: rgba(56, 189, 248, 0.15);
+      padding: 2px 8px;
+      border-radius: 20px;
+      margin-left: 8px;
+      color: var(--accent);
+      font-weight: 700;
+      border: 1px solid var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .table-responsive {
+      width: 100%;
+      max-height: 70vh;
+      overflow: auto;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      min-width: 850px;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      text-align: left;
+      padding: 14px 16px;
+      background: #0e1620;
+      color: var(--text-muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    th:hover { color: #ffffff; }
+
+    td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    tbody tr { cursor: pointer; transition: background 0.12s ease; }
+    tbody tr:hover { background: var(--card-inner); }
+
+    .orchid-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+    tbody tr:hover .orchid-link { text-decoration: underline; }
+
+    /* -------------------------------------------------------------------------
+       7.0 READ-ONLY SPECIMEN PASSPORT MODAL, LIGHTBOX & CHANGELOG MODAL
+       ------------------------------------------------------------------------- */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .passport-window {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 1180px;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9);
+      overflow: hidden;
+    }
+
+    .passport-topbar {
+      background: #0d1520;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .passport-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .passport-id-tag {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+
+    .passport-title { font-size: 1.2rem; font-weight: 700; color: #ffffff; }
+
+    .badge-inbloom {
+      background: rgba(34, 197, 94, 0.18);
+      border: 1px solid var(--green);
+      color: var(--green);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.05em;
+    }
+
+    .badge-readonly {
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid #334155;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .btn-topbar {
+      background: #1e2c3d;
+      border: 1px solid var(--border);
+      color: #ffffff;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-topbar:hover { border-color: var(--accent); }
+
+    .passport-content {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+      padding: 18px 20px;
+      overflow-y: auto;
+    }
+    @media (max-width: 900px) { .passport-content { grid-template-columns: 1fr; } }
+
+    .card-block {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-block-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #ffffff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      padding-bottom: 6px;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 7px 12px;
+      font-size: 0.83rem;
+      align-items: center;
+    }
+    .field-grid .f-label { color: var(--text-muted); }
+    .field-grid .f-val { color: #ffffff; }
+
+    .alliance-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      color: var(--green);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-top: 4px;
+      width: fit-content;
+    }
+
+    .image-strip {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 6px 0 10px 0;
+      min-height: 105px;
+      overflow-x: auto;
+    }
+
+    .specimen-thumb {
+      width: 92px;
+      height: 92px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      object-fit: cover;
+      background: var(--input-bg);
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+      flex-shrink: 0;
+    }
+    .specimen-thumb:hover { transform: scale(1.04); border-color: var(--accent); }
+
+    .chronicles-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      overflow-x: auto;
+    }
+
+    .chronicle-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .chronicle-tab.active { background: #2563eb; color: #ffffff; }
+
+    .chronicles-ledger {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      min-height: 220px;
+      max-height: 300px;
+      overflow-y: auto;
+      padding-top: 6px;
+    }
+
+    .ledger-entry {
+      display: flex;
+      gap: 14px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .ledger-time { color: var(--accent); white-space: nowrap; width: 105px; flex-shrink: 0; }
+    .ledger-text { color: var(--text-main); flex: 1; white-space: normal; line-height: 1.45; }
+
+    .image-zoom-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1400;
+      padding: 20px;
+    }
+
+    .zoom-content {
+      max-width: 85vw;
+      max-height: 82vh;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+    }
+
+    .lightbox-nav {
+      background: rgba(30, 44, 61, 0.85);
+      border: 1px solid var(--border);
+      color: #fff;
+      font-size: 1.4rem;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+      margin: 0 12px;
+    }
+
+    .lightbox-close {
+      position: fixed;
+      top: 20px;
+      right: 26px;
+      background: #1e2c3d;
+      border: 1px solid var(--border);
+      color: #fff;
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .modal-box {
+      position: relative;
+      background: var(--card);
+      padding: 32px;
+      border-radius: 12px;
+      border: 1px solid var(--accent);
+      max-width: 800px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div id="loading-header">Greenhouse Inventory</div>
+    <div class="spinner"></div>
+    <p id="load-phrase" style="margin-top: 20px; color: var(--accent); font-weight: 600;">Gathering greenhouse vitals...</p>
+    <p style="color: #64748b; font-size: 12px; margin-top: 8px;">Syncing live conservatory records...</p>
+  </div>
+
+  <!-- Top Mission Statement -->
+  <div class="mission-box">
+    <h1>🖋️ Mission Statement</h1>
+    <p>This system serves as the definitive analytical record for the collection. Its purpose is to bridge the gap between daily greenhouse maintenance and long-term botanical documentation. Through automated tracking of repotting cycles, bloom history, and climate data, the system maintains a high-fidelity archive of plant health to support ongoing research and conservation efforts.</p>
+  </div>
+
+  <!-- Navigation Buttons -->
+  <div class="button-group">
+    <a href="https://docs.google.com/spreadsheets/d/1UrcoDPCyKMuMPp9-sYqYoSnZbNQZvxK09ISzvIGaSHo/edit" target="_blank" class="nav-btn">Botanical Registry ↗</a>
+    <a href="https://blog.thepottedhistorian.com/" target="_blank" class="nav-btn">Research Blog</a>
+    <a href="https://www.thepottedhistorian.com/" target="_blank" class="nav-btn">Research Website</a>
+    <button class="nav-btn" onclick="openLog()">Changelog</button>
+  </div>
+
+  <!-- Split KPI Cards -->
+  <div class="stats-grid">
+    <div class="split-card">
+      <div class="left-side">
+        <div class="label">Collection Status</div>
+        <div class="val-large" id="s-total">--</div>
+        <div class="val-med" style="margin-top:6px;"><span id="s-bloom">--</span> In Bloom 🌸</div>
+      </div>
+      <div class="right-side">
+        <div class="label">Greenhouse Environment</div>
+        <div class="val-large" id="env-temp">--</div>
+        <div class="val-med" style="color: var(--accent);"><span id="env-hum">--</span>% RH</div>
+        <div class="vpd-readout" id="env-vpd">--</div>
+        <div id="env-highlow" class="analytical-divider">--</div>
+        <div class="avg-notation">Avg for 24 hr period</div>
+      </div>
+    </div>
+
+    <div class="split-card">
+      <div class="left-side">
+        <div class="label">Research Progress</div>
+        <div class="val-large" id="s-res">--</div>
+        <div class="val-med" style="color: white; margin-top:10px;" id="s-hours-total">--</div>
+        <div style="color: #64748b; font-size: 12px; margin-top:5px;">*An average of 300hrs/year</div>
+      </div>
+      <div class="right-side">
+        <div class="label">Research Milestones</div>
+        <div id="task-display"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Repot Stoplight Legend -->
+  <div class="legend-container">
+    <div><span class="status-dot" style="background:#10b981"></span> On Schedule</div>
+    <div><span class="status-dot" style="background:#f59e0b"></span> Repot Soon</div>
+    <div><span class="status-dot" style="background:#ef4444"></span> Overdue</div>
+  </div>
+
+  <!-- Search & Quick Filter Pills -->
+  <div class="search-row">
+    <input type="text" id="search-bar" onkeyup="applyFilters()" placeholder="Search collection by ID, genus, name, or alliance...">
+    <div class="filter-pills">
+      <button class="pill-btn active" onclick="setQuickFilter('all', this)">All Specimens</button>
+      <button class="pill-btn" onclick="setQuickFilter('bloom', this)">🌸 In Bloom / Spike</button>
+      <button class="pill-btn" onclick="setQuickFilter('keiki', this)">🌱 Keikis</button>
+      <span id="result-count" style="margin-left:8px; font-size:12px; color:var(--accent); font-weight:bold;"></span>
+    </div>
+  </div>
+
+  <div class="insight-tip">💡 Horticultural Insight: Click on any orchid row to open its read-only Specimen Passport, photo gallery, and care chronicles.</div>
+
+  <!-- Collection Table -->
+  <div class="table-responsive">
+    <table>
+      <thead>
+        <tr>
+          <th onclick="sortBy('sortId')">ID ↕</th>
+          <th onclick="sortBy('genus')">Genus ↕</th>
+          <th onclick="sortBy('name')">Orchid Name ↕</th>
+          <th onclick="sortBy('acquisition')">Acquisition ↕</th>
+          <th onclick="sortBy('lastBloom')">Last Bloom ↕</th>
+          <th onclick="sortBy('bloomAvg')">Avg Duration ↕</th>
+          <th onclick="sortBy('bloomDisplay')">Status ↕</th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- Read-Only Specimen Passport Modal -->
+  <div class="modal-overlay" id="passportModal" onclick="if(event.target===this) closePassport()">
+    <div class="passport-window">
+      <div class="passport-topbar">
+        <div class="passport-heading">
+          <span class="passport-id-tag" id="passIdTag">ID# —</span>
+          <span class="passport-title" id="passModalTitle">Orchid Name</span>
+          <span class="badge-inbloom" id="passModalBadge" style="display:none;">IN BLOOM</span>
+          <span class="badge-readonly">Read Only</span>
+        </div>
+        <button class="btn-topbar" onclick="closePassport()">Close ✕</button>
+      </div>
+
+      <div class="passport-content">
+        <div>
+          <div class="card-block">
+            <div class="card-block-title">🧬 Botanical Information</div>
+            <div class="field-grid">
+              <span class="f-label">Genus:</span><span class="f-val" id="p-genus">—</span>
+              <span class="f-label">Lineage:</span><span class="f-val" id="p-lineage">—</span>
+              <span class="f-label">Growth Habitat:</span><span class="f-val" id="p-habitat">—</span>
+              <span class="f-label">Native Range:</span><span class="f-val" id="p-range">—</span>
+              <span class="f-label">Acquisition Date:</span><span class="f-val" id="p-acqdate">—</span>
+              <span class="f-label">Vendor / Source:</span><span class="f-val" id="p-vendor">—</span>
+              <span class="f-label">Fragrance:</span><span class="f-val" id="p-fragrance">—</span>
+            </div>
+            <div class="alliance-badge" id="p-alliance">🍃 Orchid Alliance</div>
+          </div>
+
+          <div class="card-block">
+            <div class="card-block-title">🪴 Care Profile & Schedule</div>
+            <div class="field-grid">
+              <span class="f-label">Light Exposure:</span><span class="f-val" id="p-light">—</span>
+              <span class="f-label">Watering Baseline:</span><span class="f-val" id="p-water">—</span>
+              <span class="f-label">Potting Medium:</span><span class="f-val" id="p-media">—</span>
+              <span class="f-label">Humidity Range:</span><span class="f-val" id="p-humidity">—</span>
+              <span class="f-label">Fertilizer Routine:</span><span class="f-val" id="p-fertilizer">—</span>
+              <span class="f-label">Repot Frequency:</span><span class="f-val" id="p-repotfreq">—</span>
+              <span class="f-label">Next Repot Due:</span>
+              <span class="f-val" style="display:flex; align-items:center;">
+                <span class="status-dot" id="p-repotdot"></span>
+                <span id="p-repotdue">—</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column;">
+          <div class="card-block">
+            <div class="card-block-title">🖼️ Specimen Photo Archive</div>
+            <div class="image-strip" id="imageStrip">
+              <span style="font-size:0.82rem; color:var(--text-muted);">Loading specimen photos...</span>
+            </div>
+          </div>
+
+          <div class="card-block" style="flex:1;">
+            <div class="card-block-title">📜 Operational Chronicles</div>
+            <div class="chronicles-tabs">
+              <button class="chronicle-tab active" onclick="switchChronicleTab(this, 'bloom')">Bloom Log</button>
+              <button class="chronicle-tab" onclick="switchChronicleTab(this, 'notes')">Notes</button>
+              <button class="chronicle-tab" onclick="switchChronicleTab(this, 'watering')">Watering Log</button>
+              <button class="chronicle-tab" onclick="switchChronicleTab(this, 'repotting')">Repotting Log</button>
+            </div>
+            <div class="chronicles-ledger" id="ledgerLog">
+              <div style="padding: 12px; color: var(--text-muted);">Select a tab to view records...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Photo Lightbox -->
+  <div class="image-zoom-overlay" id="imageZoomModal" onclick="if(event.target===this) closeLightbox()">
+    <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+    <button class="lightbox-nav" onclick="navigateLightbox(-1)">❮</button>
+    <img id="zoomedImg" class="zoom-content" src="" alt="Specimen Photo">
+    <button class="lightbox-nav" onclick="navigateLightbox(1)">❯</button>
+  </div>
+
+  <!-- Changelog Modal -->
+  <div class="modal-overlay" id="changelog-modal" onclick="closeLog()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <button onclick="closeLog()" class="btn-topbar" style="float:right;">Close ✕</button>
+      <h2 style="color: var(--accent); margin-top: 0;">📜 System Changelog</h2>
+      <pre id="log-content" style="white-space: pre-wrap; font-family: monospace; color: #cbd5e1; line-height: 1.6; font-size: 13px;">Loading logs...</pre>
+    </div>
+  </div>
+
+  <!-- -----------------------------------------------------------------------
+       8.0 CLIENT-SIDE RENDER, FILTER, SORT & PASSPORT LOGIC
+       ----------------------------------------------------------------------- -->
+  <script>
+    const phrases = [
+      "Gathering greenhouse vitals...",
+      "Mist in progress: Hydrating the dashboard...",
+      "Rooting through the inventory..."
+    ];
+    let pIdx = 0;
+    const phraseInterval = setInterval(() => {
+      document.getElementById('load-phrase').innerText = phrases[pIdx];
+      pIdx = (pIdx + 1) % phrases.length;
+    }, 2500);
+
+    let allData = [];
+    let taskList = [];
+    let taskIdx = 0;
+    let quickFilter = 'all';
+    let sortKey = 'sortId';
+    let sortAsc = true;
+
+    let currentLogs = { notes: [], watering: [], repotting: [], bloom: [] };
+    let activeChronicleTab = 'bloom';
+    let currentImages = [];
+    let lightboxIdx = 0;
+
+    window.onload = () => {
+      google.script.run.withSuccessHandler(res => {
+        clearInterval(phraseInterval);
+        allData = res.collection || [];
+        taskList = res.tasks || [];
+
+        document.getElementById('env-temp').innerText = res.stats.avgTemp !== '--' ? res.stats.avgTemp + '°F' : '--';
+        document.getElementById('env-hum').innerText = res.stats.avgHum;
+        document.getElementById('env-vpd').innerText = res.stats.vpd;
+        document.getElementById('env-highlow').innerText = res.stats.highLowStr;
+        document.getElementById('s-total').innerText = res.stats.total + " Specimens";
+        document.getElementById('s-bloom').innerText = res.stats.blooming;
+        document.getElementById('s-res').innerText = res.stats.research;
+        document.getElementById('s-hours-total').innerText = res.stats.hours + " Total Dedicated Hours";
+
+        applyFilters();
+        rotateTasks();
+        document.getElementById('loading-overlay').style.display = 'none';
+      }).getDashboardData();
+    };
+
+    function rotateTasks() {
+      const display = document.getElementById('task-display');
+      if (!taskList.length) {
+        display.innerText = "No active milestones logged.";
+        display.style.opacity = 1;
+        return;
+      }
+      const update = () => {
+        display.style.opacity = 0;
+        setTimeout(() => {
+          display.innerText = "✓ " + taskList[taskIdx];
+          display.style.opacity = 1;
+          taskIdx = (taskIdx + 1) % taskList.length;
+        }, 1200);
+      };
+      update();
+      setInterval(update, 6000);
+    }
+
+    function setQuickFilter(mode, btnEl) {
+      quickFilter = mode;
+      document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+      applyFilters();
+    }
+
+    function sortBy(key) {
+      if (sortKey === key) sortAsc = !sortAsc;
+      else { sortKey = key; sortAsc = true; }
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const q = document.getElementById('search-bar').value.toLowerCase().trim();
+      let filtered = allData.filter(o => {
+        if (quickFilter === 'bloom' && !o.isBlooming) return false;
+        if (quickFilter === 'keiki' && !o.isKeiki) return false;
+        if (!q) return true;
+        return (
+          o.name.toLowerCase().includes(q) ||
+          o.genus.toLowerCase().includes(q) ||
+          o.alliance.toLowerCase().includes(q) ||
+          o.id.toLowerCase().includes(q)
+        );
+      });
+
+      filtered.sort((a, b) => {
+        let vA = a[sortKey];
+        let vB = b[sortKey];
+        if (typeof vA === 'string') vA = vA.toLowerCase();
+        if (typeof vB === 'string') vB = vB.toLowerCase();
+        if (vA < vB) return sortAsc ? -1 : 1;
+        if (vA > vB) return sortAsc ? 1 : -1;
+        return 0;
+      });
+
+      renderTable(filtered);
+    }
+
+    function renderTable(data) {
+      document.getElementById('table-body').innerHTML = data.map(o => `
+        <tr onclick="openPassport('${o.id}')">
+          <td style="color:var(--text-muted); font-family:var(--font-mono);">#${o.id}</td>
+          <td><i>${o.genus}</i></td>
+          <td>
+            <span class="status-dot" style="background:${o.repotColor}" title="Repot Status: ${o.repotLabel}"></span>
+            <span class="orchid-link">${o.name}</span>
+            ${o.isKeiki ? '<span class="keiki-badge">KEIKI</span>' : ''}
+          </td>
+          <td>${o.acquisition}</td>
+          <td>${o.lastBloom}</td>
+          <td>${o.bloomAvg}</td>
+          <td style="color:var(--bloom-text); font-weight:600;">${o.bloomDisplay}</td>
+        </tr>
+      `).join('');
+      document.getElementById('result-count').innerText = data.length + " Specimens Found";
+    }
+
+    function openPassport(id) {
+      const specimen = allData.find(o => String(o.id) === String(id));
+      if (!specimen) return;
+
+      document.getElementById('passIdTag').innerText = 'ID# ' + specimen.id;
+      document.getElementById('passModalTitle').innerText = specimen.name;
+
+      const badge = document.getElementById('passModalBadge');
+      badge.innerText = specimen.bloomStatus.toUpperCase();
+      badge.style.display = specimen.isBlooming ? 'inline-block' : 'none';
+
+      document.getElementById('p-genus').innerText = specimen.genus;
+      document.getElementById('p-lineage').innerText = specimen.lineage;
+      document.getElementById('p-habitat').innerText = specimen.habitat;
+      document.getElementById('p-range').innerText = specimen.range;
+      document.getElementById('p-acqdate').innerText = specimen.acquisition;
+      document.getElementById('p-vendor').innerText = specimen.source;
+      document.getElementById('p-fragrance').innerText = specimen.fragrance;
+      document.getElementById('p-alliance').innerText = '🍃 ' + specimen.alliance;
+
+      const fcText = specimen.footCandles ? ` (${specimen.footCandles})` : '';
+      document.getElementById('p-light').innerText = specimen.light + fcText;
+      document.getElementById('p-water').innerText = specimen.watering;
+      document.getElementById('p-media').innerText = specimen.media;
+      document.getElementById('p-humidity').innerText = specimen.humidity;
+      document.getElementById('p-fertilizer').innerText = specimen.fertilizer;
+      document.getElementById('p-repotfreq').innerText = specimen.repotEvery;
+      document.getElementById('p-repotdue').innerText = `${specimen.nextRepot} (${specimen.repotLabel})`;
+      document.getElementById('p-repotdot').style.background = specimen.repotColor;
+
+      document.querySelectorAll('.chronicle-tab').forEach(b => b.classList.remove('active'));
+      document.querySelector('.chronicle-tab').classList.add('active');
+      activeChronicleTab = 'bloom';
+
+      document.getElementById('imageStrip').innerHTML = '<span style="font-size:0.82rem; color:var(--text-muted);">Loading specimen photos...</span>';
+      document.getElementById('ledgerLog').innerHTML = '<div style="padding:12px; color:var(--text-muted);">Loading operational chronicles...</div>';
+      document.getElementById('passportModal').style.display = 'flex';
+
+      google.script.run
+        .withSuccessHandler(res => {
+          currentLogs = res.logs || { notes: [], watering: [], repotting: [], bloom: [] };
+          currentImages = res.images || [];
+          renderChronicles();
+          renderPhotoStrip();
+        })
+        .withFailureHandler(err => {
+          document.getElementById('ledgerLog').innerHTML = '<div style="padding:12px; color:#f472b6;">Unable to load detailed logs.</div>';
+        })
+        .getPublicSpecimenPassportData(id);
+    }
+
+    function closePassport() { document.getElementById('passportModal').style.display = 'none'; }
+
+    function renderPhotoStrip() {
+      const strip = document.getElementById('imageStrip');
+      if (!currentImages.length) {
+        strip.innerHTML = '<span style="font-size:0.82rem; color:var(--text-muted);">No archival photos uploaded for this specimen yet.</span>';
+        return;
+      }
+      strip.innerHTML = currentImages.map((img, i) => `
+        <img src="${img.thumbUrl}" class="specimen-thumb" alt="${img.name}" onclick="openLightbox(${i})" loading="lazy">
+      `).join('');
+    }
+
+    function switchChronicleTab(btnEl, tabKey) {
+      document.querySelectorAll('.chronicle-tab').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
+      activeChronicleTab = tabKey;
+      renderChronicles();
+    }
+
+    function renderChronicles() {
+      const container = document.getElementById('ledgerLog');
+      const rows = currentLogs[activeChronicleTab] || [];
+
+      if (!rows.length) {
+        container.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">No entries recorded in ${activeChronicleTab}.</div>`;
+        return;
+      }
+
+      container.innerHTML = rows.map(entry => {
+        if (activeChronicleTab === 'bloom') {
+          return `
+            <div class="ledger-entry">
+              <span class="ledger-time">${entry.inBloom}</span>
+              <span class="ledger-text">Out: ${entry.outBloom} | Duration: <b>${entry.duration}</b>${entry.notes ? ' — ' + entry.notes : ''}</span>
+            </div>
+          `;
+        } else if (activeChronicleTab === 'watering') {
+          return `
+            <div class="ledger-entry">
+              <span class="ledger-time">${entry.date}</span>
+              <span class="ledger-text"><b>${entry.method}</b>${entry.notes ? ' — ' + entry.notes : ''}</span>
+            </div>
+          `;
+        } else {
+          return `
+            <div class="ledger-entry">
+              <span class="ledger-time">${entry.date}</span>
+              <span class="ledger-text">${entry.notes || '—'}</span>
+            </div>
+          `;
+        }
+      }).join('');
+    }
+
+    function openLightbox(idx) {
+      if (!currentImages.length) return;
+      lightboxIdx = idx;
+      document.getElementById('zoomedImg').src = currentImages[lightboxIdx].url;
+      document.getElementById('imageZoomModal').style.display = 'flex';
+    }
+
+    function closeLightbox() { document.getElementById('imageZoomModal').style.display = 'none'; }
+
+    function navigateLightbox(dir) {
+      if (!currentImages.length) return;
+      lightboxIdx = (lightboxIdx + dir + currentImages.length) % currentImages.length;
+      document.getElementById('zoomedImg').src = currentImages[lightboxIdx].url;
+    }
+
+    function openLog() {
+      document.getElementById('changelog-modal').style.display = 'flex';
+      google.script.run.withSuccessHandler(html => {
+        document.getElementById('log-content').innerText = html;
+      }).getChangelogFromServer();
+    }
+    function closeLog() { document.getElementById('changelog-modal').style.display = 'none'; }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeLightbox();
+        closePassport();
+        closeLog();
+      } else if (document.getElementById('imageZoomModal').style.display === 'flex') {
+        if (e.key === 'ArrowRight') navigateLightbox(1);
+        if (e.key === 'ArrowLeft') navigateLightbox(-1);
+      }
+    });
+  </script>
+</body>
+</html>
